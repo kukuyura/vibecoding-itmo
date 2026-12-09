@@ -1,0 +1,62 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { statusLabel } from "@/lib/statuses";
+
+export const dynamic = "force-dynamic";
+
+type ApplicationPageProps = {
+  params: Promise<{ id: string }>;
+};
+
+export default async function ApplicationPage({ params }: ApplicationPageProps) {
+  const { id } = await params;
+  const application = await prisma.application.findUnique({ where: { id } });
+
+  if (!application) {
+    notFound();
+  }
+
+  const fields = [
+    { label: "Возраст ребёнка", value: `${application.childAge}` },
+    { label: "Район или школа", value: application.districtOrSchool },
+    { label: "Удобное время", value: application.convenientTime },
+    { label: "Способ связи", value: application.contact },
+    { label: "Статус", value: statusLabel(application.status) },
+    {
+      label: "Комментарий",
+      value: application.comment?.trim() ? application.comment : "—",
+    },
+  ];
+
+  return (
+    <main className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-sm text-muted">
+            <Link href="/applications" className="hover:text-foreground">
+              ← К списку заявок
+            </Link>
+          </p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight">
+            Карточка заявки
+          </h1>
+        </div>
+      </div>
+
+      <section className="rounded-lg border border-border bg-surface">
+        <dl className="divide-y divide-border">
+          {fields.map((field) => (
+            <div
+              key={field.label}
+              className="grid gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr] sm:gap-4"
+            >
+              <dt className="text-sm text-muted">{field.label}</dt>
+              <dd className="font-medium whitespace-pre-wrap">{field.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    </main>
+  );
+}
