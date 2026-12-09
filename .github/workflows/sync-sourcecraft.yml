@@ -1,0 +1,65 @@
+# Зеркалирует текущую ветку и теги в репозиторий SourceCraft для сдачи курса.
+# Секрет репозитория (Actions): SOURCECRAFT_SSH_PRIVATE_KEY — приватный SSH-ключ,
+# чей публичный ключ добавлен в профиль SourceCraft.
+
+name: Sync to SourceCraft
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - cursor/ryadom-project2-landing-4d8d
+      - main
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure SSH for SourceCraft
+        env:
+          SOURCECRAFT_SSH_PRIVATE_KEY: ${{ secrets.SOURCECRAFT_SSH_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SOURCECRAFT_SSH_PRIVATE_KEY" ]; then
+            echo "Секрет SOURCECRAFT_SSH_PRIVATE_KEY не задан в Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SOURCECRAFT_SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          # На случай, если ключ в формате RSA
+          if ! ssh-keygen -y -f ~/.ssh/id_ed25519 >/dev/null 2>&1; then
+            mv ~/.ssh/id_ed25519 ~/.ssh/id_rsa
+            chmod 600 ~/.ssh/id_rsa
+          fi
+          ssh-keyscan -H ssh.sourcecraft.dev >> ~/.ssh/known_hosts 2>/dev/null || true
+          ssh-keyscan -p 443 -H ssh.sourcecraft.dev >> ~/.ssh/known_hosts 2>/dev/null || true
+          printf '%s\n' \
+            'Host ssh.sourcecraft.dev' \
+            '  HostName ssh.sourcecraft.dev' \
+            '  User git' \
+            '  IdentityFile ~/.ssh/id_ed25519' \
+            '  IdentityFile ~/.ssh/id_rsa' \
+            '  IdentitiesOnly yes' \
+            > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+          ssh -T ssh://ssh.sourcecraft.dev || true
+
+      - name: Push branch and tags to SourceCraft
+        env:
+          SC_REMOTE: ssh://ssh.sourcecraft.dev/vibecoding-course/kulev-yury-printsipy-raboty-neyrosetey-i-vaybkoding.git
+        run: |
+          git remote remove sourcecraft 2>/dev/null || true
+          git remote add sourcecraft "$SC_REMOTE"
+          # Сдача: актуальная история проекта на main в SourceCraft
+          git push sourcecraft HEAD:refs/heads/main --force
+          git push sourcecraft --tags --force
