@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { ApplicationForm } from "@/components/ApplicationForm";
 import { DeleteApplicationButton } from "@/components/DeleteApplicationButton";
@@ -6,13 +8,20 @@ import { StatusChanger } from "@/components/StatusChanger";
 import { prisma } from "@/lib/prisma";
 import { statusLabel } from "@/lib/statuses";
 
-export const dynamic = "force-dynamic";
-
 type ApplicationPageProps = {
   params: Promise<{ id: string }>;
 };
 
-export default async function ApplicationPage({ params }: ApplicationPageProps) {
+export default function ApplicationPage({ params }: ApplicationPageProps) {
+  return (
+    <Suspense fallback={<p className="text-sm text-muted">Загрузка карточки…</p>}>
+      <ApplicationContent params={params} />
+    </Suspense>
+  );
+}
+
+async function ApplicationContent({ params }: ApplicationPageProps) {
+  await connection();
   const { id } = await params;
   const application = await prisma.application.findUnique({ where: { id } });
 

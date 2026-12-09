@@ -1,13 +1,9 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ApplicationsList } from "@/components/ApplicationsList";
 
-export const dynamic = "force-dynamic";
-
-export default async function ApplicationsPage() {
-  const applications = await prisma.application.findMany({
-    orderBy: { createdAt: "desc" },
-  });
-
+export default function ApplicationsPage() {
   return (
     <main className="space-y-4">
       <div>
@@ -16,7 +12,18 @@ export default async function ApplicationsPage() {
           Подбор кружков «Рядом» — рабочий список для сотрудника
         </p>
       </div>
-      <ApplicationsList applications={applications} />
+      <Suspense fallback={<p className="text-sm text-muted">Загрузка заявок…</p>}>
+        <ApplicationsContent />
+      </Suspense>
     </main>
   );
+}
+
+async function ApplicationsContent() {
+  await connection();
+  const applications = await prisma.application.findMany({
+    orderBy: { createdAt: "desc" },
+  });
+
+  return <ApplicationsList applications={applications} />;
 }
