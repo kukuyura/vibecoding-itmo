@@ -97,13 +97,13 @@ export async function insertApplication(
             route_origin, budget, created_at
      FROM applications WHERE id = ${id}`,
   );
-  // Запись остаётся в памяти процесса до перезапуска;
-  // на диск после INSERT пока не сбрасываем.
 
   const row = rowResult[0]?.values[0];
   if (!row) {
     throw new Error("Не удалось сохранить заявку");
   }
+
+  persist(db);
 
   return {
     id: Number(row[0]),
