@@ -100,6 +100,113 @@ select {
 .header-note {
   color: var(--ink-soft);
   font-size: 0.92rem;
+  margin: 0;
+}
+
+.header-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+
+.nav-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.text-link {
+  color: var(--accent-deep);
+  font-size: 0.92rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.text-link:hover {
+  text-decoration: underline;
+}
+
+.button-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.session-chip {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+
+.narrow {
+  max-width: 36rem;
+}
+
+.auth-gate h3 {
+  margin: 0 0 0.55rem;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+}
+
+.auth-gate p {
+  margin: 0 0 1.1rem;
+  color: var(--ink-soft);
+}
+
+.account-hints {
+  margin-top: 1.5rem;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+
+.account-hints p {
+  margin: 0.35rem 0;
+}
+
+.applications-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.application-item {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1.1rem 1.2rem;
+  box-shadow: var(--shadow);
+}
+
+.application-item h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+}
+
+.application-grid {
+  margin: 1rem 0 0;
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: 1fr;
+}
+
+.application-grid dt {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.application-grid dd {
+  margin: 0.15rem 0 0;
+}
+
+@media (min-width: 760px) {
+  .application-grid {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .hero {

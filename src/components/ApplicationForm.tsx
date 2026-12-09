@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { authClient } from "@/lib/auth-client";
 import type { ApplicationInput, FieldErrors } from "@/lib/schema";
 
 const initialValues: ApplicationInput = {
@@ -21,11 +23,15 @@ type ApiResponse = {
 };
 
 export function ApplicationForm() {
+  const { data: session, isPending } = authClient.useSession();
   const [values, setValues] = useState<ApplicationInput>(initialValues);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const role = (session?.user as { role?: string } | undefined)?.role;
+  const isParent = Boolean(session?.user) && role === "parent";
 
   function updateField<K extends keyof ApplicationInput>(
     key: K,
@@ -77,6 +83,48 @@ export function ApplicationForm() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (isPending) {
+    return (
+      <div className="form-panel">
+        <p className="hint">Проверяем сессию…</p>
+      </div>
+    );
+  }
+
+  if (!session?.user) {
+    return (
+      <div className="form-panel auth-gate">
+        <h3>Чтобы оставить заявку, войдите как родитель</h3>
+        <p>
+          Сценарий версии 1 сохраняется: заявка уходит в SQLite после входа
+          учебной учёткой родителя. Гостю списки и отправка недоступны.
+        </p>
+        <div className="cta-row">
+          <Link className="button" href="/login?next=/">
+            Войти как родитель
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isParent) {
+    return (
+      <div className="form-panel auth-gate">
+        <h3>Заявку отправляет только родитель</h3>
+        <p>
+          Вы вошли как сотрудник. Смотрите входящие на странице заявок — форма
+          лендинга доступна учётке parent.
+        </p>
+        <div className="cta-row">
+          <Link className="button" href="/applications">
+            Открыть входящие
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -203,6 +251,9 @@ export function ApplicationForm() {
         <button className="button" type="submit" disabled={submitting}>
           {submitting ? "Отправляем…" : "Отправить заявку"}
         </button>
+        <Link className="button button-secondary" href="/applications">
+          Мои заявки
+        </Link>
       </div>
     </form>
   );

@@ -1,37 +1,24 @@
-import fs from "node:fs";
-import path from "node:path";
-import initSqlJs, { type Database, type SqlJsStatic } from "sql.js";
 import type { ApplicationInput } from "./schema";
+import { getSqlite } from "./sqlite";
 
 export type StoredApplication = ApplicationInput & {
   id: number;
+  ownerId: string;
   createdAt: string;
 };
 
-let sqlPromise: Promise<SqlJsStatic> | null = null;
-let dbInstance: Database | null = null;
+let schemaReady = false;
 
-function getDatabasePath(): string {
-  const configured = process.env.DATABASE_PATH ?? "./data/applications.db";
-  return path.isAbsolute(configured)
-    ? configured
-    : path.join(process.cwd(), configured);
-}
-
-async function getSql(): Promise<SqlJsStatic> {
-  if (!sqlPromise) {
-    sqlPromise = initSqlJs({
-      locateFile: (file) =>
-        path.join(process.cwd(), "node_modules", "sql.js", "dist", file),
-    });
+export function ensureApplicationsSchema(): void {
+  if (schemaReady) {
+    return;
   }
-  return sqlPromise;
-}
 
-function ensureSchema(db: Database): void {
-  db.run(`
+  const db = getSqlite();
+  db.exec(`
     CREATE TABLE IF NOT EXISTS applications (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id TEXT NOT NULL,
       child_age TEXT NOT NULL,
       district_or_school TEXT NOT NULL,
       convenient_time TEXT NOT NULL,
@@ -41,82 +28,142 @@ function ensureSchema(db: Database): void {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
   `);
-}
 
-function persist(db: Database): void {
-  const dbPath = getDatabasePath();
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  const data = db.export();
-  fs.writeFileSync(dbPath, Buffer.from(data));
-}
+  const columns = db
+    .prepare(`PRAGMA table_info(applications)`)
+    .all() as Array<{ name: string }>;
+  const hasOwnerId = columns.some((column) => column.name === "owner_id");
 
-async function getDb(): Promise<Database> {
-  if (dbInstance) {
-    return dbInstance;
+  if (!hasOwnerId) {
+    db.exec(`ALTER TABLE applications ADD COLUMN owner_id TEXT`);
   }
 
-  const SQL = await getSql();
-  const dbPath = getDatabasePath();
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-
-  if (fs.existsSync(dbPath)) {
-    const fileBuffer = fs.readFileSync(dbPath);
-    dbInstance = new SQL.Database(fileBuffer);
-  } else {
-    dbInstance = new SQL.Database();
-  }
-
-  ensureSchema(dbInstance);
-  persist(dbInstance);
-  return dbInstance;
+  schemaReady = true;
 }
 
-export async function insertApplication(
+function mapRow(row: {
+  id: number;
+  owner_id: string;
+  child_age: string;
+  district_or_school: string;
+  convenient_time: string;
+  contact: string;
+  route_origin: string;
+  budget: string;
+  created_at: string;
+}): StoredApplication {
+  return {
+    id: row.id,
+    ownerId: row.owner_id,
+    childAge: row.child_age,
+    districtOrSchool: row.district_or_school,
+    convenientTime: row.convenient_time,
+    contact: row.contact,
+    routeOrigin: row.route_origin,
+    budget: row.budget,
+    createdAt: row.created_at,
+  };
+}
+
+export function insertApplication(
   input: ApplicationInput,
-): Promise<StoredApplication> {
-  const db = await getDb();
-  db.run(
-    `INSERT INTO applications
-      (child_age, district_or_school, convenient_time, contact, route_origin, budget)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [
+  ownerId: string,
+): StoredApplication {
+  ensureApplicationsSchema();
+  const db = getSqlite();
+
+  const result = db
+    .prepare(
+      `INSERT INTO applications
+        (owner_id, child_age, district_or_school, convenient_time, contact, route_origin, budget)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      ownerId,
       input.childAge,
       input.districtOrSchool,
       input.convenientTime,
       input.contact,
       input.routeOrigin,
       input.budget,
-    ],
-  );
+    );
 
-  const idResult = db.exec("SELECT last_insert_rowid() AS id");
-  const id = Number(idResult[0]?.values[0]?.[0] ?? 0);
+  const row = db
+    .prepare(
+      `SELECT id, owner_id, child_age, district_or_school, convenient_time, contact,
+              route_origin, budget, created_at
+       FROM applications WHERE id = ?`,
+    )
+    .get(Number(result.lastInsertRowid)) as
+    | {
+        id: number;
+        owner_id: string;
+        child_age: string;
+        district_or_school: string;
+        convenient_time: string;
+        contact: string;
+        route_origin: string;
+        budget: string;
+        created_at: string;
+      }
+    | undefined;
 
-  const rowResult = db.exec(
-    `SELECT id, child_age, district_or_school, convenient_time, contact,
-            route_origin, budget, created_at
-     FROM applications WHERE id = ${id}`,
-  );
-
-  const row = rowResult[0]?.values[0];
   if (!row) {
     throw new Error("Не удалось сохранить заявку");
   }
 
-  persist(db);
-
-  return {
-    id: Number(row[0]),
-    childAge: String(row[1]),
-    districtOrSchool: String(row[2]),
-    convenientTime: String(row[3]),
-    contact: String(row[4]),
-    routeOrigin: String(row[5]),
-    budget: String(row[6]),
-    createdAt: String(row[7]),
-  };
+  return mapRow(row);
 }
 
-export function getDatabaseFilePath(): string {
-  return getDatabasePath();
+export function listApplicationsForOwner(ownerId: string): StoredApplication[] {
+  ensureApplicationsSchema();
+  const db = getSqlite();
+  const rows = db
+    .prepare(
+      `SELECT id, owner_id, child_age, district_or_school, convenient_time, contact,
+              route_origin, budget, created_at
+       FROM applications
+       WHERE owner_id = ?
+       ORDER BY id DESC`,
+    )
+    .all(ownerId) as Array<{
+    id: number;
+    owner_id: string;
+    child_age: string;
+    district_or_school: string;
+    convenient_time: string;
+    contact: string;
+    route_origin: string;
+    budget: string;
+    created_at: string;
+  }>;
+
+  return rows.map(mapRow);
 }
+
+export function listAllApplications(): StoredApplication[] {
+  ensureApplicationsSchema();
+  const db = getSqlite();
+  const rows = db
+    .prepare(
+      `SELECT id, owner_id, child_age, district_or_school, convenient_time, contact,
+              route_origin, budget, created_at
+       FROM applications
+       ORDER BY id DESC`,
+    )
+    .all() as Array<{
+    id: number;
+    owner_id: string;
+    child_age: string;
+    district_or_school: string;
+    convenient_time: string;
+    contact: string;
+    route_origin: string;
+    budget: string;
+    created_at: string;
+  }>;
+
+  return rows.map(mapRow);
+}
+
+export { getDatabasePath as getDatabaseFilePath } from "./sqlite";

@@ -1,13 +1,23 @@
 import { ApplicationForm } from "@/components/ApplicationForm";
+import { SessionActions } from "@/components/SessionActions";
+import { getAppSession } from "@/lib/session";
 
-export default function HomePage() {
+export default async function HomePage() {
+  const session = await getAppSession();
+
   return (
     <div className="site-shell">
       <header className="site-header">
         <a className="brand" href="#top">
           Ря<span>дом</span>
         </a>
-        <p className="header-note">Учебный лендинг версии 1</p>
+        <div className="header-right">
+          <p className="header-note">Учебный лендинг версии 2</p>
+          <SessionActions
+            email={session?.user.email}
+            role={session?.user.role}
+          />
+        </div>
       </header>
 
       <main id="top">
@@ -43,7 +53,8 @@ export default function HomePage() {
             <h2 id="form-title">Заявка</h2>
             <p>
               Заполните поля ниже — команда вручную подберёт несколько
-              вариантов и свяжется с вами.
+              вариантов и свяжется с вами. Отправка доступна после входа
+              родителя.
             </p>
           </div>
           <ApplicationForm />
@@ -71,14 +82,17 @@ export default function HomePage() {
         </section>
 
         <aside className="limits-strip" aria-label="Ограничения продукта">
-          Версия 1 не обещает полный каталог секций, оплату, проверку
-          безопасности всех секций, гарантию мест, «успеете» или точный ETA как
-          факт. Подбор — ручной.
+          Версия 2 не обещает полный каталог секций, оплату, проверку
+          безопасности всех секций, статусы заявок, карточку родителя, гарантию
+          мест, «успеете» или точный ETA как факт. Подбор — ручной.
         </aside>
       </main>
 
       <footer className="site-footer">
-        <p>«Рядом» — учебный проект курса по вайбкодингу. Используйте только учебные контакты.</p>
+        <p>
+          «Рядом» — учебный проект курса по вайбкодингу. Используйте только
+          учебные контакты.
+        </p>
       </footer>
     </div>
   );

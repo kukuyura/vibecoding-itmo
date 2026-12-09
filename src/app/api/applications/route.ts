@@ -1,10 +1,64 @@
 import { NextResponse } from "next/server";
-import { insertApplication } from "@/lib/db";
+import {
+  insertApplication,
+  listAllApplications,
+  listApplicationsForOwner,
+} from "@/lib/db";
 import { applicationSchema, formatZodErrors } from "@/lib/schema";
+import { ensureAuthReady } from "@/lib/seed";
+import { getAppSession } from "@/lib/session";
 
 export const runtime = "nodejs";
 
+export async function GET() {
+  await ensureAuthReady();
+  const session = await getAppSession();
+
+  if (!session) {
+    return NextResponse.json(
+      { ok: false, formError: "Нужна авторизация, чтобы смотреть заявки." },
+      { status: 401 },
+    );
+  }
+
+  const applications =
+    session.user.role === "staff"
+      ? listAllApplications()
+      : listApplicationsForOwner(session.user.id);
+
+  return NextResponse.json({
+    ok: true,
+    role: session.user.role,
+    applications,
+  });
+}
+
 export async function POST(request: Request) {
+  await ensureAuthReady();
+  const session = await getAppSession();
+
+  if (!session) {
+    return NextResponse.json(
+      {
+        ok: false,
+        formError: "Чтобы отправить заявку, войдите как родитель.",
+        fieldErrors: {},
+      },
+      { status: 401 },
+    );
+  }
+
+  if (session.user.role !== "parent") {
+    return NextResponse.json(
+      {
+        ok: false,
+        formError: "Заявку может отправить только родитель.",
+        fieldErrors: {},
+      },
+      { status: 403 },
+    );
+  }
+
   let body: unknown;
 
   try {
@@ -35,7 +89,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const saved = await insertApplication(parsed.data);
+    const saved = insertApplication(parsed.data, session.user.id);
     return NextResponse.json(
       {
         ok: true,
