@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ApplicationForm } from "@/components/ApplicationForm";
 import { prisma } from "@/lib/prisma";
 import { statusLabel } from "@/lib/statuses";
 
@@ -31,17 +32,15 @@ export default async function ApplicationPage({ params }: ApplicationPageProps) 
 
   return (
     <main className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm text-muted">
-            <Link href="/applications" className="hover:text-foreground">
-              ← К списку заявок
-            </Link>
-          </p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">
-            Карточка заявки
-          </h1>
-        </div>
+      <div>
+        <p className="text-sm text-muted">
+          <Link href="/applications" className="hover:text-foreground">
+            ← К списку заявок
+          </Link>
+        </p>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight">
+          Карточка заявки
+        </h1>
       </div>
 
       <section className="rounded-lg border border-border bg-surface">
@@ -56,6 +55,11 @@ export default async function ApplicationPage({ params }: ApplicationPageProps) 
             </div>
           ))}
         </dl>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-lg font-semibold">Редактирование</h2>
+        <ApplicationForm mode="edit" application={application} />
       </section>
     </main>
   );
