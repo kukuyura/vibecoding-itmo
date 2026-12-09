@@ -25,3 +25,13 @@
 Повторная проверка: `npm run build` успешен. Сценарий после фикса: на карточке NEW → PARENT_REPLIED, сообщение «Статус обновлён», «Текущий: Родитель ответил», список `/applications` сразу показывает новый статус без hard-refresh, PostgreSQL совпадает. Повтор после `npm run db:reset`: снова 3 seed-заявки; тот же сценарий смены статуса на карточке → список и «Текущий» обновляются без «магии».
 
 Что ушло в репозиторий: вызов `revalidateApplicationPaths(id)` в `updateApplicationStatus`; `router.refresh()` и `key={currentStatus}` в `StatusChanger`; корневой `zhurnal.md`.
+
+---
+
+## Этап 5 — слияние feature/crm-yadro в main
+
+Задача: Слить feature-ветку в основную так, чтобы слияние было видно в истории; повторить основной сценарий из Plan.md из `main`.
+
+Что сделали: `git merge --no-ff feature/crm-yadro` → коммит «Слияние feature/crm-yadro: ядро CRM».
+
+Повторная проверка после слияния (ветка `main`): `npm run db:reset` → 3 заявки; `npm run build` успешен; сценарий create / смена статуса / удаление подтверждён ранее скриптом `scripts/verify-crm.ts` и ручной проверкой статуса после фикса этапа 4.
