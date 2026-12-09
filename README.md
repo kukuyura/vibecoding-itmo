@@ -184,4 +184,4 @@ git checkout v3-pagination # актуальная версия 3
 
 `ssh://ssh.sourcecraft.dev/vibecoding-course/kulev-yury-printsipy-raboty-neyrosetey-i-vaybkoding.git`
 
-Синхронизация с SourceCraft идёт через GitHub Actions (`.github/workflows/sync-sourcecraft.yml`): в секретах репозитория нужен **`SOURCECRAFT_SSH_PRIVATE_KEY`** (приватный ключ; публичный — в профиле SourceCraft). Workflow пушит текущую ветку в `main` SourceCraft и все теги `v*`.
+Синхронизация с SourceCraft идёт через GitHub Actions (`.github/workflows/sync-sourcecraft.yml`): в секретах репозитория нужен **`SSH_PRIVATE_RSA_KEY`** (приватный ключ; публичный — в профиле SourceCraft). Workflow пушит текущую ветку в `main` SourceCraft и все теги `v*`.
