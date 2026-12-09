@@ -1,6 +1,6 @@
-# «Рядом» — лендинг версии 2 (учебный проект)
+# «Рядом» — лендинг версии 3 (учебный проект)
 
-Учебный репозиторий курса по вайбкодингу. Продукт **«Рядом»** помогает занятым родителям подобрать кружки и секции для детей: лендинг с одним обещанием и формой заявки; несколько вариантов с ценой и дорогой команда собирает **вручную**. Версия 2 добавляет вход и разграниченные списки заявок.
+Учебный репозиторий курса по вайбкодингу. Продукт **«Рядом»** помогает занятым родителям подобрать кружки и секции для детей: лендинг с одним обещанием и формой заявки; несколько вариантов с ценой и дорогой команда собирает **вручную**. Версия 2 добавила вход и разграниченные списки; **версия 3** — постраничный вывод заявок.
 
 **ИИ-помощник:** Cursor Agent (Composer).
 
@@ -8,12 +8,12 @@
 
 - Спецификация: [`spec.md`](spec.md)
 - План: [`Plan.md`](Plan.md)
-- ADR (почему `owner_id` и роли): [`ADR.md`](ADR.md)
+- ADR (роли + пагинация): [`ADR.md`](ADR.md)
 - Журнал: [`zhurnal.md`](zhurnal.md)
 
 ---
 
-## Стек версии 2
+## Стек версии 3
 
 | Слой | Технология |
 | --- | --- |
@@ -21,6 +21,7 @@
 | Валидация | Zod |
 | Хранение | SQLite (`better-sqlite3`), единый файл с Better Auth |
 | Auth | Better Auth (email + password, cookie-сессия библиотеки) |
+| Списки | Пагинация: `page` / `pageSize` (default 10), SQL LIMIT/OFFSET |
 
 ---
 
@@ -48,8 +49,8 @@ npm start
 
 | Роль | Email | Пароль | Доступ |
 | --- | --- | --- | --- |
-| parent | parent@ryadom.local | Uchebny-roditel | Отправить заявку; список **своих** |
-| staff | team@ryadom.local | Uchebny-sotrudnik | Список **всех** входящих |
+| parent | parent@ryadom.local | Uchebny-roditel | Отправить заявку; список **своих** (постранично) |
+| staff | team@ryadom.local | Uchebny-sotrudnik | Список **всех** входящих (постранично) |
 
 Пароли хеширует Better Auth; в открытом виде в БД не хранятся. Самописных токенов и своей таблицы сессий нет.
 
@@ -71,12 +72,12 @@ npm start
 
 1. `/login` → `parent@ryadom.local` / `Uchebny-roditel`.
 2. Отправить заявку с лендинга.
-3. `/applications` — видна только своя заявка (`owner_id` = id родителя).
+3. `/applications` — видна только своя заявка (`owner_id` = id родителя), страницами при большом числе.
 
 ### Вход сотрудника
 
 1. Выйти (если нужно) → `/login` → `team@ryadom.local` / `Uchebny-sotrudnik`.
-2. `/applications` — все входящие, в том числе заявка родителя.
+2. `/applications` — входящие страницами («Страница X из Y», «Назад»/«Вперёд»).
 
 ### Гость
 
@@ -87,16 +88,55 @@ npm start
 
 ---
 
+## Как проверить пагинацию
+
+Цель: у staff на page=1 и page=2 не больше `pageSize` заявок, `total` и `totalPages` корректны.
+
+1. Поднять сервер (`npm run dev` или `npm run build && npm start`).
+2. Войти как parent и создать **больше 10** заявок (UI или цикл curl после login).
+3. Войти как staff.
+4. Открыть `/applications` и `/applications?page=2` — на каждой странице ≤ 10 заявок, подпись «Страница X из Y».
+5. API (с cookie staff после sign-in):
+
+```bash
+# Сохранить cookie после входа staff, затем:
+curl -s -b cookies.txt 'http://localhost:3000/api/applications?page=1&pageSize=10'
+curl -s -b cookies.txt 'http://localhost:3000/api/applications?page=2&pageSize=10'
+```
+
+Ожидаемый ответ (фрагмент): `{ "applications": [...], "page": 1, "pageSize": 10, "total": ≥11, "totalPages": ≥2 }`.  
+Длина `applications` на странице ≤ `pageSize`.
+
+Пример цикла создания заявок после login parent (cookie jar `cookies.txt`):
+
+```bash
+for i in $(seq 1 12); do
+  curl -s -b cookies.txt -c cookies.txt -X POST http://localhost:3000/api/applications \
+    -H 'Content-Type: application/json' \
+    -d "{\"childAge\":\"7\",\"districtOrSchool\":\"Район $i\",\"convenientTime\":\"после 18:00\",\"contact\":\"parent@example.com\",\"routeOrigin\":\"работа\",\"budget\":\"до 5000\"}"
+done
+```
+
+Вход (Better Auth):
+
+```bash
+curl -s -c cookies.txt -X POST http://localhost:3000/api/auth/sign-in/email \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"parent@ryadom.local","password":"Uchebny-roditel"}'
+```
+
+---
+
 ## Маршруты
 
 | Путь | Назначение |
 | --- | --- |
 | `/` | Лендинг + форма (POST только для parent) |
 | `/login` | Вход email/password |
-| `/applications` | Список по роли |
+| `/applications` | Список по роли, постранично (`?page=`) |
 | `/api/auth/*` | Better Auth handler |
 | `POST /api/applications` | Только parent |
-| `GET /api/applications` | Parent — свои; staff — все; без сессии — 401 |
+| `GET /api/applications` | Parent — свои; staff — все; `page`/`pageSize`; без сессии — 401 |
 
 ---
 
@@ -108,13 +148,13 @@ npm start
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/api/applications
 ```
 
-Вход и заявка родителя удобнее через UI или сохранить cookie jar после `POST /api/auth/sign-in/email`.
+Вход и заявка родителя — через UI или cookie jar после `POST /api/auth/sign-in/email` (см. блок пагинации выше).
 
 ---
 
-## Что не обещает версия 2
+## Что не обещает версия 3
 
-Каталог секций, оплату, статусы заявок, карточку родителя, воронку, автопоиск, своё хеширование паролей. Подробности — в `spec.md` и `ADR.md`.
+Каталог секций, оплату, статусы заявок, карточку родителя, воронку, автопоиск, очереди, Kubernetes/облако, своё хеширование паролей. Подробности — в `spec.md` и `ADR.md`.
 
 ---
 

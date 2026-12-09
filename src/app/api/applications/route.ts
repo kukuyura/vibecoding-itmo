@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import {
+  DEFAULT_PAGE_SIZE,
   insertApplication,
   listAllApplications,
   listApplicationsForOwner,
+  normalizePagination,
 } from "@/lib/db";
 import { applicationSchema, formatZodErrors } from "@/lib/schema";
 import { ensureAuthReady } from "@/lib/seed";
@@ -10,7 +12,15 @@ import { getAppSession } from "@/lib/session";
 
 export const runtime = "nodejs";
 
-export async function GET() {
+function parsePositiveInt(value: string | null, fallback: number): number {
+  if (value === null || value.trim() === "") {
+    return fallback;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+export async function GET(request: Request) {
   await ensureAuthReady();
   const session = await getAppSession();
 
@@ -21,15 +31,25 @@ export async function GET() {
     );
   }
 
-  const applications =
+  const url = new URL(request.url);
+  const { page, pageSize } = normalizePagination(
+    parsePositiveInt(url.searchParams.get("page"), 1),
+    parsePositiveInt(url.searchParams.get("pageSize"), DEFAULT_PAGE_SIZE),
+  );
+
+  const result =
     session.user.role === "staff"
-      ? listAllApplications()
-      : listApplicationsForOwner(session.user.id);
+      ? listAllApplications(page, pageSize)
+      : listApplicationsForOwner(session.user.id, page, pageSize);
 
   return NextResponse.json({
     ok: true,
     role: session.user.role,
-    applications,
+    applications: result.applications,
+    page: result.page,
+    pageSize: result.pageSize,
+    total: result.total,
+    totalPages: result.totalPages,
   });
 }
 

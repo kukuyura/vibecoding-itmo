@@ -6,6 +6,15 @@
 
 ---
 
+Версия: 3 — постраничный вывод заявок  
+Задача: Добавить пагинацию списков заявок (API page/pageSize + LIMIT/OFFSET + UI «Страница X из Y») как единственную доработку роста; обновить spec/Plan/ADR/README; не ломать сценарии v1/v2.  
+Что сделали: GET /api/applications принимает page и pageSize (default 10), отвечает applications/page/pageSize/total/totalPages; db.ts — COUNT + LIMIT/OFFSET для parent и staff; /applications — Назад/Вперёд и «Страница X из Y».  
+Повторная проверка сценариев v1 и v2: лендинг с текстами на месте; parent входит, POST заявки работает; parent видит свои; staff видит входящие; гость → 401/редирект.  
+Проверка пагинации: >10 заявок от parent; staff page=1 и page=2 ограничиваются pageSize; total и totalPages корректны.  
+Что не делали: статусы, карточка родителя, очереди, Kubernetes/облако, смена Better Auth.  
+
+---
+
 Версия: 2 — Better Auth, owner_id, списки parent/staff  
 Задача: Добавить вход email/password через Better Auth, роли parent/staff, поле owner_id у заявок, страницы /login и /applications; обновить spec/Plan/ADR/README; не ломать публичный лендинг.  
 Что сделали: Единый SQLite на better-sqlite3; seed учебных учёток при старте; POST заявок только для parent; GET/страница списка с фильтром по роли; гость получает 401/редирект.  

@@ -7,7 +7,61 @@ export type StoredApplication = ApplicationInput & {
   createdAt: string;
 };
 
+export type ApplicationsPage = {
+  applications: StoredApplication[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
+
+export const DEFAULT_PAGE_SIZE = 10;
+export const MAX_PAGE_SIZE = 50;
+
+type ApplicationRow = {
+  id: number;
+  owner_id: string;
+  child_age: string;
+  district_or_school: string;
+  convenient_time: string;
+  contact: string;
+  route_origin: string;
+  budget: string;
+  created_at: string;
+};
+
 let schemaReady = false;
+
+export function normalizePagination(
+  pageInput: number,
+  pageSizeInput: number,
+): { page: number; pageSize: number } {
+  const page =
+    Number.isFinite(pageInput) && pageInput >= 1 ? Math.floor(pageInput) : 1;
+  const rawSize =
+    Number.isFinite(pageSizeInput) && pageSizeInput >= 1
+      ? Math.floor(pageSizeInput)
+      : DEFAULT_PAGE_SIZE;
+  const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, rawSize));
+  return { page, pageSize };
+}
+
+function buildPageResult(
+  applications: StoredApplication[],
+  page: number,
+  pageSize: number,
+  total: number,
+): ApplicationsPage {
+  const totalPages = total === 0 ? 1 : Math.ceil(total / pageSize);
+  const safePage = Math.min(page, totalPages);
+  return {
+    applications,
+    page: safePage,
+    pageSize,
+    total,
+    totalPages,
+  };
+}
 
 export function ensureApplicationsSchema(): void {
   if (schemaReady) {
@@ -41,17 +95,7 @@ export function ensureApplicationsSchema(): void {
   schemaReady = true;
 }
 
-function mapRow(row: {
-  id: number;
-  owner_id: string;
-  child_age: string;
-  district_or_school: string;
-  convenient_time: string;
-  contact: string;
-  route_origin: string;
-  budget: string;
-  created_at: string;
-}): StoredApplication {
+function mapRow(row: ApplicationRow): StoredApplication {
   return {
     id: row.id,
     ownerId: row.owner_id,
@@ -64,6 +108,9 @@ function mapRow(row: {
     createdAt: row.created_at,
   };
 }
+
+const SELECT_APPLICATION_COLUMNS = `id, owner_id, child_age, district_or_school, convenient_time, contact,
+              route_origin, budget, created_at`;
 
 export function insertApplication(
   input: ApplicationInput,
@@ -90,23 +137,10 @@ export function insertApplication(
 
   const row = db
     .prepare(
-      `SELECT id, owner_id, child_age, district_or_school, convenient_time, contact,
-              route_origin, budget, created_at
+      `SELECT ${SELECT_APPLICATION_COLUMNS}
        FROM applications WHERE id = ?`,
     )
-    .get(Number(result.lastInsertRowid)) as
-    | {
-        id: number;
-        owner_id: string;
-        child_age: string;
-        district_or_school: string;
-        convenient_time: string;
-        contact: string;
-        route_origin: string;
-        budget: string;
-        created_at: string;
-      }
-    | undefined;
+    .get(Number(result.lastInsertRowid)) as ApplicationRow | undefined;
 
   if (!row) {
     throw new Error("Не удалось сохранить заявку");
@@ -115,55 +149,68 @@ export function insertApplication(
   return mapRow(row);
 }
 
-export function listApplicationsForOwner(ownerId: string): StoredApplication[] {
+export function listApplicationsForOwner(
+  ownerId: string,
+  pageInput = 1,
+  pageSizeInput = DEFAULT_PAGE_SIZE,
+): ApplicationsPage {
   ensureApplicationsSchema();
   const db = getSqlite();
+  const { page: requestedPage, pageSize } = normalizePagination(
+    pageInput,
+    pageSizeInput,
+  );
+
+  const totalRow = db
+    .prepare(`SELECT COUNT(*) AS count FROM applications WHERE owner_id = ?`)
+    .get(ownerId) as { count: number };
+  const total = Number(totalRow.count);
+  const totalPages = total === 0 ? 1 : Math.ceil(total / pageSize);
+  const page = Math.min(requestedPage, totalPages);
+  const offset = (page - 1) * pageSize;
+
   const rows = db
     .prepare(
-      `SELECT id, owner_id, child_age, district_or_school, convenient_time, contact,
-              route_origin, budget, created_at
+      `SELECT ${SELECT_APPLICATION_COLUMNS}
        FROM applications
        WHERE owner_id = ?
-       ORDER BY id DESC`,
+       ORDER BY id DESC
+       LIMIT ? OFFSET ?`,
     )
-    .all(ownerId) as Array<{
-    id: number;
-    owner_id: string;
-    child_age: string;
-    district_or_school: string;
-    convenient_time: string;
-    contact: string;
-    route_origin: string;
-    budget: string;
-    created_at: string;
-  }>;
+    .all(ownerId, pageSize, offset) as ApplicationRow[];
 
-  return rows.map(mapRow);
+  return buildPageResult(rows.map(mapRow), page, pageSize, total);
 }
 
-export function listAllApplications(): StoredApplication[] {
+export function listAllApplications(
+  pageInput = 1,
+  pageSizeInput = DEFAULT_PAGE_SIZE,
+): ApplicationsPage {
   ensureApplicationsSchema();
   const db = getSqlite();
+  const { page: requestedPage, pageSize } = normalizePagination(
+    pageInput,
+    pageSizeInput,
+  );
+
+  const totalRow = db
+    .prepare(`SELECT COUNT(*) AS count FROM applications`)
+    .get() as { count: number };
+  const total = Number(totalRow.count);
+  const totalPages = total === 0 ? 1 : Math.ceil(total / pageSize);
+  const page = Math.min(requestedPage, totalPages);
+  const offset = (page - 1) * pageSize;
+
   const rows = db
     .prepare(
-      `SELECT id, owner_id, child_age, district_or_school, convenient_time, contact,
-              route_origin, budget, created_at
+      `SELECT ${SELECT_APPLICATION_COLUMNS}
        FROM applications
-       ORDER BY id DESC`,
+       ORDER BY id DESC
+       LIMIT ? OFFSET ?`,
     )
-    .all() as Array<{
-    id: number;
-    owner_id: string;
-    child_age: string;
-    district_or_school: string;
-    convenient_time: string;
-    contact: string;
-    route_origin: string;
-    budget: string;
-    created_at: string;
-  }>;
+    .all(pageSize, offset) as ApplicationRow[];
 
-  return rows.map(mapRow);
+  return buildPageResult(rows.map(mapRow), page, pageSize, total);
 }
 
 export { getDatabasePath as getDatabaseFilePath } from "./sqlite";
