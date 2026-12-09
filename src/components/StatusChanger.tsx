@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { useRouter } from "next/navigation";
 import type { ApplicationStatus } from "@prisma/client";
 import { updateApplicationStatus } from "@/app/actions/applications";
 import { STATUS_LABELS, STATUS_ORDER } from "@/lib/statuses";
@@ -15,7 +16,20 @@ export function StatusChanger({
   applicationId,
   currentStatus,
 }: StatusChangerProps) {
-  const action = updateApplicationStatus.bind(null, applicationId);
+  const router = useRouter();
+  const boundAction = updateApplicationStatus.bind(null, applicationId);
+
+  async function action(
+    prev: ActionState,
+    formData: FormData,
+  ): Promise<ActionState> {
+    const result = await boundAction(prev, formData);
+    if (result.ok) {
+      router.refresh();
+    }
+    return result;
+  }
+
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     action,
     emptyActionState(),
@@ -49,6 +63,7 @@ export function StatusChanger({
             Новый статус
           </label>
           <select
+            key={currentStatus}
             id="status-change"
             name="status"
             defaultValue={currentStatus}
