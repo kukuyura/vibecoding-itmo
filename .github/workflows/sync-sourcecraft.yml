@@ -1,0 +1,50 @@
+name: Sync CRM to SourceCraft
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - crm-light-main
+
+permissions:
+  contents: read
+
+jobs:
+  sync-crm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure SSH for SourceCraft
+        env:
+          SSH_PRIVATE_RSA_KEY: ${{ secrets.SSH_PRIVATE_RSA_KEY }}
+        run: |
+          if [ -z "$SSH_PRIVATE_RSA_KEY" ]; then
+            echo "Секрет SSH_PRIVATE_RSA_KEY не задан."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_RSA_KEY" | sed 's/\r$//' | sed 's/\\n/\n/g' > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keygen -y -f ~/.ssh/id_rsa >/dev/null
+          ssh-keyscan -H ssh.sourcecraft.dev >> ~/.ssh/known_hosts 2>/dev/null || true
+          printf '%s\n' \
+            'Host ssh.sourcecraft.dev' \
+            '  HostName ssh.sourcecraft.dev' \
+            '  User git' \
+            '  IdentityFile ~/.ssh/id_rsa' \
+            '  IdentitiesOnly yes' \
+            > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      - name: Push to SourceCraft
+        env:
+          SC_REMOTE: ssh://ssh.sourcecraft.dev/vibecoding-course/kulev-yury-crm-light-printsipy-raboty-neyrosetey-i-vaybkoding.git
+        run: |
+          git remote remove sourcecraft 2>/dev/null || true
+          git remote add sourcecraft "$SC_REMOTE"
+          git push sourcecraft HEAD:refs/heads/main --force
