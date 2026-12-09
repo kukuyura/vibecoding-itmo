@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ApplicationForm } from "@/components/ApplicationForm";
+import { DeleteApplicationButton } from "@/components/DeleteApplicationButton";
+import { StatusChanger } from "@/components/StatusChanger";
 import { prisma } from "@/lib/prisma";
 import { statusLabel } from "@/lib/statuses";
 
@@ -57,10 +59,20 @@ export default async function ApplicationPage({ params }: ApplicationPageProps) 
         </dl>
       </section>
 
+      <StatusChanger
+        applicationId={application.id}
+        currentStatus={application.status}
+      />
+
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">Редактирование</h2>
         <ApplicationForm mode="edit" application={application} />
       </section>
+
+      <DeleteApplicationButton
+        applicationId={application.id}
+        label={application.districtOrSchool}
+      />
     </main>
   );
 }
