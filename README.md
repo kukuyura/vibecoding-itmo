@@ -14,43 +14,78 @@
 - Prisma `6.19.3`
 - Zod
 
+## Требования
+
+- Node.js **20.19+** или **22.13+** (на Fedora при Node 20.17 обновите Node — иначе будут предупреждения `EBADENGINE`)
+- Локальный PostgreSQL, слушающий `localhost:5432`
+
 ## Установка
 
 ```bash
 npm install
-```
-
-## База данных
-
-1. Скопируйте переменные окружения:
-
-```bash
 cp .env.example .env
 ```
 
-2. Задайте рабочий `DATABASE_URL` в `.env`, например:
+Предупреждения npm про peer-зависимости eslint обычно не мешают запуску. Критично другое: **должен работать PostgreSQL**.
 
-```env
-DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/ryadom_crm?schema=public"
+## PostgreSQL (Fedora / локально)
+
+Ошибка `P1001: Can't reach database server at localhost:5432` значит, что Postgres не запущен или нет БД.
+
+```bash
+# установить (если ещё нет)
+sudo dnf install -y postgresql-server postgresql
+
+# инициализация один раз
+sudo postgresql-setup --initdb
+
+# запуск и автозагрузка
+sudo systemctl enable --now postgresql
+
+# проверить порт
+ss -ltnp | grep 5432
+# или: pg_isready -h localhost -p 5432
 ```
 
-3. Примените миграции:
+Создать учебную роль и БД (под суперпользователем `postgres`):
+
+```bash
+sudo -u postgres psql <<'SQL'
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'ryadom') THEN
+    CREATE ROLE ryadom LOGIN PASSWORD 'ryadom_local' SUPERUSER;
+  END IF;
+END
+$$;
+SELECT 'CREATE DATABASE ryadom_crm OWNER ryadom'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'ryadom_crm')\gexec
+SQL
+```
+
+В `.env` должна быть строка (как в `.env.example`):
+
+```env
+DATABASE_URL="postgresql://ryadom:ryadom_local@localhost:5432/ryadom_crm?schema=public"
+```
+
+Если Postgres требует peer-auth только через сокет, для TCP может понадобиться правка `pg_hba.conf` (метод `scram-sha-256` / `md5` для `127.0.0.1/32`) и `sudo systemctl reload postgresql`.
+
+### Быстрая проверка доступа
+
+```bash
+psql "postgresql://ryadom:ryadom_local@localhost:5432/ryadom_crm" -c 'select 1'
+```
+
+## Миграции и учебные данные
 
 ```bash
 npx prisma migrate dev
+npm run db:seed    # ровно 3 контрольные заявки
+npm run db:reset   # удалить все заявки и снова засеять те же 3
 ```
 
-4. Заполните учебными заявками (ровно 3):
-
-```bash
-npm run db:seed
-```
-
-5. Сброс учебных данных к тем же 3 заявкам (удаление всех + seed):
-
-```bash
-npm run db:reset
-```
+Предупреждение Prisma про deprecated `package.json#prisma` и совет про `prisma.config.ts` **игнорируем**: по заданию `prisma.config.ts` и `@prisma/adapter-pg` использовать нельзя; `DATABASE_URL` читается через `env` в `schema.prisma`.
 
 ## Запуск приложения
 
@@ -72,7 +107,7 @@ npm run dev
 ## Проверка сценария
 
 1. `npm run db:reset`
-2. `npm run build && npm run start`
+2. `npm run build && npm run start` (или `npm run dev`)
 3. В списке должно быть 3 заявки
 4. Создайте новую заявку, смените статус, обновите страницу
 5. Удалите заявку и убедитесь, что она исчезла из списка
